@@ -1,13 +1,15 @@
 # Deploying a Node app with a dedicated user, systemd and GitHub Actions
 
+Replace `AppName` with your app's name everywhere. Names are case-sensitive, so use the same spelling throughout.
+
 Example values used here:
 
 | Item | Value |
 | --- | --- |
 | App user | `appuser` |
-| Service | `gentives-node-dev` |
-| App folder | `/home/appuser/gentives_dev` |
-| Env file | `/opt/envfiles/gentives_dev.env` |
+| Service | `AppName-node-dev` |
+| App folder | `/home/appuser/AppName_dev` |
+| Env file | `/opt/envfiles/AppName_dev.env` |
 | Branch | `develop` |
 
 Run server commands as `ubuntu` (or any user with sudo).
@@ -30,11 +32,11 @@ The shell must be a real one. With `nologin`, SSH and rsync deploys fail.
 ## 2. Create the SSH key (on your laptop)
 
 ```bash
-ssh-keygen -t ed25519 -f gentives_deploy -N "" -C "github-deploy"
+ssh-keygen -t ed25519 -f AppName_deploy -N "" -C "github-deploy"
 ```
 
-- `gentives_deploy` is the private key. It goes in the GitHub secret `SSH_KEY`.
-- `gentives_deploy.pub` is the public key. It goes on the server.
+- `AppName_deploy` is the private key. It goes in the GitHub secret `SSH_KEY`.
+- `AppName_deploy.pub` is the public key. It goes on the server.
 
 Never commit the private key.
 
@@ -51,7 +53,7 @@ sudo chmod 600 /home/appuser/.ssh/authorized_keys
 Test from your laptop. It should print `appuser` and an rsync path:
 
 ```bash
-ssh -i gentives_deploy -o IdentitiesOnly=yes appuser@SERVER_HOST 'whoami; command -v rsync'
+ssh -i AppName_deploy -o IdentitiesOnly=yes appuser@SERVER_HOST 'whoami; command -v rsync'
 ```
 
 ## 4. Install Node as appuser
@@ -73,9 +75,9 @@ Note the folder that `which node` prints. The service needs it in step 6.
 
 ```bash
 sudo mkdir -p /opt/envfiles
-sudo nano /opt/envfiles/gentives_dev.env
-sudo chown root:root /opt/envfiles/gentives_dev.env
-sudo chmod 600 /opt/envfiles/gentives_dev.env
+sudo nano /opt/envfiles/AppName_dev.env
+sudo chown root:root /opt/envfiles/AppName_dev.env
+sudo chmod 600 /opt/envfiles/AppName_dev.env
 ```
 
 - Set `NODE_ENV=production`, even on a dev server. Use something like `APP_ENV=dev` to tell environments apart.
@@ -85,18 +87,18 @@ systemd reads this file as root, so `appuser` doesn't need access to it.
 
 ## 6. Create the service
 
-`/etc/systemd/system/gentives-node-dev.service`:
+`/etc/systemd/system/AppName-node-dev.service`:
 
 ```ini
 [Unit]
-Description=Gentives DEV Next.js Application
+Description=AppName DEV Next.js Application
 After=network.target
 
 [Service]
 Type=simple
 User=appuser
-WorkingDirectory=/home/appuser/gentives_dev
-EnvironmentFile=/opt/envfiles/gentives_dev.env
+WorkingDirectory=/home/appuser/AppName_dev
+EnvironmentFile=/opt/envfiles/AppName_dev.env
 Environment=PATH=/home/appuser/.nvm/versions/node/v24.24.0/bin:/usr/bin:/bin
 ExecStartPre=/usr/bin/env npm run build
 ExecStart=/usr/bin/env npm start
@@ -110,7 +112,7 @@ WantedBy=multi-user.target
 
 ```bash
 sudo systemctl daemon-reload
-sudo systemctl enable gentives-node-dev
+sudo systemctl enable AppName-node-dev
 ```
 
 - Update the `PATH` line whenever the Node version changes.
@@ -122,7 +124,7 @@ sudo systemctl enable gentives-node-dev
 One service:
 
 ```bash
-echo 'appuser ALL=(root) NOPASSWD: /usr/bin/systemctl restart gentives-node-dev' | sudo tee /etc/sudoers.d/appuser
+echo 'appuser ALL=(root) NOPASSWD: /usr/bin/systemctl restart AppName-node-dev' | sudo tee /etc/sudoers.d/appuser
 sudo chmod 440 /etc/sudoers.d/appuser
 sudo visudo -c
 ```
@@ -130,13 +132,13 @@ sudo visudo -c
 Two services (repeat the full command for each one):
 
 ```bash
-echo 'appuser ALL=(root) NOPASSWD: /usr/bin/systemctl restart gentives-node-dev, /usr/bin/systemctl restart OTHER_SERVICE' | sudo tee /etc/sudoers.d/appuser
+echo 'appuser ALL=(root) NOPASSWD: /usr/bin/systemctl restart AppName-node-dev, /usr/bin/systemctl restart OTHER_SERVICE' | sudo tee /etc/sudoers.d/appuser
 sudo chmod 440 /etc/sudoers.d/appuser
 sudo visudo -c
 ```
 
 - If `visudo -c` reports an error, run `sudo rm /etc/sudoers.d/appuser` straight away.
-- Don't use wildcards such as `restart gentives-*`. They can match other services too.
+- Don't use wildcards such as `restart AppName-*`. They can match other services too.
 - List what the user may run with `sudo -l -U appuser`.
 
 ## 8. Add the GitHub secrets
@@ -146,7 +148,7 @@ sudo visudo -c
 | `SSH_HOST` | Server IP or domain |
 | `SSH_USER` | `appuser` |
 | `SSH_KEY` | The whole private key, including the BEGIN and END lines |
-| `DEPLOY_PATH_DEV` | `/home/appuser/gentives_dev` |
+| `DEPLOY_PATH_DEV` | `/home/appuser/AppName_dev` |
 
 ## 9. Add the workflow
 
@@ -202,7 +204,7 @@ jobs:
         run: |
           ssh -i ~/.ssh/id_ed25519 \
             "$SSH_USER@$SSH_HOST" \
-            "sudo systemctl restart gentives-node-dev"
+            "sudo systemctl restart AppName-node-dev"
 ```
 
 - `--delete` removes anything on the server that isn't in the repo. Add an `--exclude` for uploads, SQLite files or logs kept in the app folder.
@@ -213,9 +215,9 @@ jobs:
 Push to `develop`, then on the server:
 
 ```bash
-systemctl is-active gentives-node-dev
-systemctl show gentives-node-dev -p NRestarts
-sudo journalctl -u gentives-node-dev -n 50 --no-pager
+systemctl is-active AppName-node-dev
+systemctl show AppName-node-dev -p NRestarts
+sudo journalctl -u AppName-node-dev -n 50 --no-pager
 ```
 
 You want `active`, and an `NRestarts` number that stays the same a minute later.
@@ -234,8 +236,8 @@ You want `active`, and an `NRestarts` number that stays the same a minute later.
 See which `PATH` and user the service has:
 
 ```bash
-systemctl show gentives-node-dev -p User -p Environment -p NeedDaemonReload
-sudo grep -n '^PATH=' /opt/envfiles/gentives_dev.env
+systemctl show AppName-node-dev -p User -p Environment -p NeedDaemonReload
+sudo grep -n '^PATH=' /opt/envfiles/AppName_dev.env
 ```
 
 ## For production
